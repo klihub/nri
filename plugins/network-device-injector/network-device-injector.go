@@ -121,19 +121,15 @@ func (p *plugin) RunPodSandbox(_ context.Context, pod *api.PodSandbox) error {
 		return nil
 	}
 
-	// get the pod network namespace
-	var ns string
-	for _, namespace := range pod.Linux.GetNamespaces() {
-		if namespace.Type == "network" {
-			ns = namespace.Path
-			break
-		}
+	if hostNetwork(pod) {
+		log.WithField("namespace", pod.GetNamespace()).WithField("name", pod.GetName()).Info("Pod using host namespace, skipping ...")
+		return fmt.Errorf("trying to inject network device on host network Pod")
 	}
 
-	// Pods running on the host network namespace has this value empty
+	ns := podNetworkNamespace(pod)
 	if ns == "" {
-		log.WithField("namespace", pod.GetNamespace()).WithField("name", pod.GetName).Info("Pod using host namespace, skipping ...")
-		return fmt.Errorf("trying to inject network device on host network Pod")
+		return fmt.Errorf("no network namespace path for pod %s/%s",
+			pod.GetNamespace(), pod.GetName())
 	}
 
 	// attach the network devices to the pod namespace
@@ -161,15 +157,11 @@ func (p *plugin) StopPodSandbox(_ context.Context, pod *api.PodSandbox) error {
 		return nil
 	}
 
-	// get the pod network namespace
-	var ns string
-	for _, namespace := range pod.Linux.GetNamespaces() {
-		if namespace.Type == "network" {
-			ns = namespace.Path
-			break
-		}
+	if hostNetwork(pod) {
+		return nil
 	}
-	// TODO check host network namespace
+
+	ns := podNetworkNamespace(pod)
 	if ns == "" {
 		return nil
 	}
@@ -185,6 +177,29 @@ func (p *plugin) StopPodSandbox(_ context.Context, pod *api.PodSandbox) error {
 	}
 
 	return nil
+}
+
+// hostNetwork returns true if the pod uses the network namespace of the node.
+func hostNetwork(pod *api.PodSandbox) bool {
+	if host, reported := pod.IsHostNetwork(); reported {
+		return host
+	}
+
+	// A runtime that reports no mode leaves only the namespace path to go by.
+	log.WithField("namespace", pod.GetNamespace()).WithField("name", pod.GetName()).
+		Info("Runtime reports no network namespace mode, guessing from the namespace path ...")
+
+	return podNetworkNamespace(pod) == ""
+}
+
+// podNetworkNamespace returns the path of the network namespace of the pod,
+// or an empty string if the runtime reports no path.
+func podNetworkNamespace(pod *api.PodSandbox) string {
+	if path := pod.GetEffectiveNamespace(api.NamespaceTypeNetwork).GetPath(); path != "" {
+		return path
+	}
+
+	return api.FindNamespace(pod.GetLinux().GetNamespaces(), api.NamespaceTypeNetwork).GetPath()
 }
 
 func parseNetdevices(annotations map[string]string) ([]netdevice, error) {
