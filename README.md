@@ -219,6 +219,8 @@ the first NRI, containerd and CRI-O versions each was available in.
 | process ID              | v0.2.0    | v1.7.0     | v1.26.0 |
 | Linux namespaces        | v0.2.0    | v1.7.0     | v1.26.0 |
 | IP addresses            | v0.8.0    | v2.1.0     | v1.32.0 |
+| effective namespaces    | v0.13.0   | unimplemented | unimplemented |
+| user namespace mappings | v0.13.0   | unimplemented | unimplemented |
 
 ### Container Data and Available Lifecycle Events
 
@@ -295,9 +297,27 @@ NRI, containerd and CRI-O versions each property was first available in.
 | container user, groups                 | v0.11.0   | unimplemented | unimplemented |
 | container extra status                 | v0.10.0   | unimplemented | unimplemented |
 | container image name and digests       | v0.13.0   | v2.4.0        | unimplemented |
+| effective namespaces                   | v0.13.0   | unimplemented | unimplemented |
 
 Apart from data identifying the container, these pieces of information
 represent the corresponding data in the container's [OCI Spec](https://github.com/opencontainers/runtime-spec/blob/main/spec.md).
+
+### Effective Namespaces
+
+The Linux namespaces of a pod or a container are the ones in the OCI Spec.
+They do not tell whether a namespace is the one of the host. A missing entry
+means the same as an entry that points at the namespace of the host.
+Runtimes differ in which one they use.
+
+The effective namespaces add this information. The runtime reports a mode for
+each namespace it knows about. A mode is the namespace of the node, the
+namespace of the pod, a namespace private to the container, or the namespace
+of another container. `NAMESPACE_UNKNOWN`, and a missing entry, mean that the
+runtime reported nothing for that namespace.
+
+`pkg/api/api.proto` documents the modes in use for each namespace, and the
+uid and gid mappings of the user namespace of a pod. The `pkg/api` package
+has helpers for reading them.
 
 ### Container Adjustment
 
